@@ -33,6 +33,12 @@ curl -X POST http://localhost:3333/transactions \
   -d '{"title":"Mercado","amount":350,"type":"expense","category":"Alimentação"}'
 ```
 
+## Validações e erros
+- `title` e `category` são obrigatórios (texto, sem espaços sobrando nas pontas)
+- `amount` deve ser um número maior que zero; valores são arredondados para centavos
+- `type` aceita apenas `income` ou `expense`; `date` é opcional e deve ser uma data válida
+- Erros respondem em JSON no formato `{ "error": "mensagem" }`: `400` para dados inválidos ou JSON malformado, `404` para transação ou rota não encontrada
+
 ## Estrutura
 ```
 src/
