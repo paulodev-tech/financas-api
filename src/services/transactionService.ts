@@ -1,0 +1,117 @@
+import { TransactionRepository } from '../repositories/transactionRepository';
+import type { CreateTransactionInput } from '../types/transaction';
+
+export class AppError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+const MAX_TITLE_LENGTH = 120;
+const MAX_CATEGORY_LENGTH = 60;
+
+/**
+ * Valida e normaliza a entrada, devolvendo apenas os campos permitidos.
+ * Sem isso, valores com tipo errado (ex.: title numérico) quebravam com
+ * erro 500, e um update podia sobrescrever campos internos como `id`.
+ */
+function sanitize(input: unknown, partial: boolean): Partial<CreateTransactionInput> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new AppError(400, 'Envie um objeto JSON com os dados da transação.');
+  }
+  const data = input as Record<string, unknown>;
+  const clean: Partial<CreateTransactionInput> = {};
+
+  if (data.title !== undefined) {
+    if (typeof data.title !== 'string' || !data.title.trim()) {
+      throw new AppError(400, 'O título é obrigatório.');
+    }
+    if (data.title.trim().length > MAX_TITLE_LENGTH) {
+      throw new AppError(400, `O título deve ter no máximo ${MAX_TITLE_LENGTH} caracteres.`);
+    }
+    clean.title = data.title.trim();
+  }
+
+  if (data.amount !== undefined) {
+    if (typeof data.amount !== 'number' || !Number.isFinite(data.amount) || data.amount <= 0) {
+      throw new AppError(400, 'O valor deve ser maior que zero.');
+    }
+    // Arredonda para centavos para o resumo não acumular erro de ponto flutuante.
+    const rounded = Math.round(data.amount * 100) / 100;
+    if (rounded <= 0) throw new AppError(400, 'O valor deve ser maior que zero.');
+    clean.amount = rounded;
+  }
+
+  if (data.type !== undefined) {
+    if (data.type !== 'income' && data.type !== 'expense') {
+      throw new AppError(400, 'Tipo inválido: use income ou expense.');
+    }
+    clean.type = data.type;
+  }
+
+  if (data.category !== undefined) {
+    if (typeof data.category !== 'string' || !data.category.trim()) {
+      throw new AppError(400, 'A categoria é obrigatória.');
+    }
+    if (data.category.trim().length > MAX_CATEGORY_LENGTH) {
+      throw new AppError(400, `A categoria deve ter no máximo ${MAX_CATEGORY_LENGTH} caracteres.`);
+    }
+    clean.category = data.category.trim();
+  }
+
+  if (data.date !== undefined) {
+    if (typeof data.date !== 'string' || Number.isNaN(Date.parse(data.date))) {
+      throw new AppError(400, 'Data inválida: use um formato reconhecível, ex.: 2026-12-23.');
+    }
+    clean.date = new Date(data.date).toISOString();
+  }
+
+  if (!partial && (!clean.title || clean.amount === undefined || !clean.type || !clean.category)) {
+    throw new AppError(400, 'Preencha título, valor, tipo e categoria.');
+  }
+  if (partial && Object.keys(clean).length === 0) {
+    throw new AppError(400, 'Informe ao menos um campo para atualizar.');
+  }
+  return clean;
+}
+
+export class TransactionService {
+  constructor(private repo = new TransactionRepository()) {}
+
+  list() {
+    return this.repo.list();
+  }
+
+  get(id: string) {
+    const tx = this.repo.findById(id);
+    if (!tx) throw new AppError(404, 'Transação não encontrada.');
+    return tx;
+  }
+
+  create(input: CreateTransactionInput) {
+    return this.repo.create(sanitize(input, false) as CreateTransactionInput);
+  }
+
+  update(id: string, input: Partial<CreateTransactionInput>) {
+    const tx = this.repo.update(id, sanitize(input, true));
+    if (!tx) throw new AppError(404, 'Transação não encontrada.');
+    return tx;
+  }
+
+  delete(id: string) {
+    if (!this.repo.delete(id)) throw new AppError(404, 'Transação não encontrada.');
+  }
+
+  summary() {
+    const txs = this.repo.list();
+    const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const expense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const round = (v: number) => Math.round(v * 100) / 100;
+    return {
+      income: round(income),
+      expense: round(expense),
+      balance: round(income - expense),
+      totalTransactions: txs.length,
+    };
+  }
+}
