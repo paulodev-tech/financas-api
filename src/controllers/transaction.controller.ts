@@ -4,7 +4,11 @@ import { TransactionService, ValidationError } from "../services/transaction.ser
 export class TransactionController {
   constructor(private service = new TransactionService()) {}
 
-  list = (_req: Request, res: Response): void => { res.json(this.service.list()); };
+  list = (req: Request, res: Response): void => {
+    const { type, category, month } = req.query;
+    const asString = (v: unknown) => typeof v === 'string' ? v : undefined;
+    res.json(this.service.list({ type: asString(type), category: asString(category), month: asString(month) }));
+  };
   summary = (_req: Request, res: Response): void => { res.json(this.service.summary()); };
 
   getById = (req: Request, res: Response): void => {
