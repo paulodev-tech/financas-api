@@ -52,3 +52,20 @@ test('valores são arredondados para centavos no resumo',()=>{
   s.create({title:'B',amount:0.2,type:'income',category:'Teste'});
   assert.equal(s.summary().income,0.3);
 });
+
+test('filtra a listagem por tipo, categoria e mês',()=>{
+  const s=new TransactionService();
+  s.create({title:'Salário',amount:4000,type:'income',category:'Trabalho',date:'2026-12-05'});
+  s.create({title:'Mercado',amount:350,type:'expense',category:'Alimentação',date:'2026-12-10'});
+  s.create({title:'Feira',amount:120,type:'expense',category:'alimentação',date:'2026-11-10'});
+  assert.equal(s.list({type:'expense'}).length,2);
+  assert.equal(s.list({category:'Alimentação'}).length,2);
+  assert.deepEqual(s.list({month:'2026-12'}).map((t)=>t.title),['Mercado','Salário']);
+  assert.equal(s.list({type:'expense',month:'2026-12'}).length,1);
+});
+test('rejeita filtros inválidos com erro 400',()=>{
+  const s=new TransactionService();
+  assert.throws(()=>s.list({type:'outro'}),/Filtro type inválido/);
+  assert.throws(()=>s.list({month:'2026-13'}),/Filtro month inválido/);
+  assert.throws(()=>s.list({month:'12/2026'}),/Filtro month inválido/);
+});
