@@ -1,5 +1,5 @@
 import { TransactionRepository } from '../repositories/transactionRepository';
-import type { CreateTransactionInput } from '../types/transaction';
+import type { CreateTransactionInput , TransactionType} from '../types/transaction';
 
 export class AppError extends Error {
   constructor(public status: number, message: string) {
@@ -78,8 +78,20 @@ function sanitize(input: unknown, partial: boolean): Partial<CreateTransactionIn
 export class TransactionService {
   constructor(private repo = new TransactionRepository()) {}
 
-  list() {
-    return this.repo.list();
+  list(filters: { type?: string; category?: string; month?: string } = {}) {
+    const { type, category, month } = filters;
+    if (type !== undefined && type !== 'income' && type !== 'expense') {
+      throw new AppError(400, 'Filtro type inválido: use income ou expense.');
+    }
+    if (month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      throw new AppError(400, 'Filtro month inválido: use o formato AAAA-MM, ex.: 2026-12.');
+    }
+    const wantedCategory = category?.trim().toLowerCase();
+    return this.repo.list().filter((t) =>
+      (type === undefined || t.type === (type as TransactionType)) &&
+      (!wantedCategory || t.category.toLowerCase() === wantedCategory) &&
+      (month === undefined || t.date.startsWith(month)),
+    );
   }
 
   get(id: string) {
