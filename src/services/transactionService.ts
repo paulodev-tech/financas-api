@@ -87,7 +87,7 @@ export class TransactionService {
       throw new AppError(400, 'Filtro month inválido: use o formato AAAA-MM, ex.: 2026-12.');
     }
     const wantedCategory = category?.trim().toLowerCase();
-    return this.repo.list().filter((t) =>
+    return this.repo.findAll().filter((t) =>
       (type === undefined || t.type === (type as TransactionType)) &&
       (!wantedCategory || t.category.toLowerCase() === wantedCategory) &&
       (month === undefined || t.date.startsWith(month)),
@@ -115,7 +115,7 @@ export class TransactionService {
   }
 
   summary() {
-    const txs = this.repo.list();
+    const txs = this.repo.findAll();
     const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
     const expense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
     const round = (v: number) => Math.round(v * 100) / 100;
