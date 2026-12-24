@@ -1,4 +1,4 @@
-import { TransactionRepository } from '../repositories/transactionRepository';
+import { TransactionRepository } from '../repositories/transaction.repository';
 import type { CreateTransactionInput , TransactionType} from '../types/transaction';
 
 export class AppError extends Error {
