@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { TransactionService, ValidationError } from "../services/transaction.service";
+import { TransactionService, AppError } from "../services/transactionService";
 
 export class TransactionController {
   constructor(private service = new TransactionService()) {}
@@ -29,6 +29,6 @@ export class TransactionController {
     res.status(204).send(); };
 
   private handleError(error: unknown, res: Response): void {
-    if (error instanceof ValidationError) { res.status(400).json({ error: error.message }); return; }
+    if (error instanceof AppError) { res.status(400).json({ error: error.message }); return; }
     res.status(500).json({ error: "Erro interno do servidor" }); }
 }
