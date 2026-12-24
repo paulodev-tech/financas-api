@@ -19,7 +19,7 @@ A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm st
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/health` | Status da API |
-| GET | `/transactions` | Lista as transações |
+| GET | `/transactions` | Lista as transações (filtros opcionais: `?type=income\|expense`, `?category=Nome` e `?month=AAAA-MM`) |
 | GET | `/transactions/summary` | Resumo (receitas, despesas, saldo) |
 | GET | `/transactions/:id` | Detalha uma transação |
 | POST | `/transactions` | Cria uma transação |
@@ -37,6 +37,7 @@ curl -X POST http://localhost:3333/transactions \
 - `title` e `category` são obrigatórios (texto, sem espaços sobrando nas pontas)
 - `amount` deve ser um número maior que zero; valores são arredondados para centavos
 - `type` aceita apenas `income` ou `expense`; `date` é opcional e deve ser uma data válida
+- Filtros inválidos na listagem (`type` fora de `income`/`expense` ou `month` fora do formato `AAAA-MM`) retornam `400`
 - Erros respondem em JSON no formato `{ "error": "mensagem" }`: `400` para dados inválidos ou JSON malformado, `404` para transação ou rota não encontrada
 
 ## Estrutura
