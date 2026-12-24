@@ -1,6 +1,6 @@
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import transactionRoutes from './routes/transactionRoutes';
+import transactionRoutes from './routes/transaction.routes';
 import { AppError } from './services/transactionService';
 
 const app = express();
