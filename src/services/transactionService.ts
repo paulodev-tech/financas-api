@@ -1,5 +1,5 @@
-import { TransactionRepository } from '../repositories/transaction.repository';
-import type { CreateTransactionInput , TransactionType} from '../types/transaction';
+import { TransactionRepository } from '../repositories/transactionRepository';
+import type { CreateTransactionInput, TransactionType } from '../types/transaction';
 
 export class AppError extends Error {
   constructor(public status: number, message: string) {
@@ -75,6 +75,12 @@ function sanitize(input: unknown, partial: boolean): Partial<CreateTransactionIn
   return clean;
 }
 
+function validateMonth(month: string | undefined): void {
+  if (month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    throw new AppError(400, 'Filtro month inválido: use o formato AAAA-MM, ex.: 2026-12.');
+  }
+}
+
 export class TransactionService {
   constructor(private repo = new TransactionRepository()) {}
 
@@ -83,11 +89,9 @@ export class TransactionService {
     if (type !== undefined && type !== 'income' && type !== 'expense') {
       throw new AppError(400, 'Filtro type inválido: use income ou expense.');
     }
-    if (month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-      throw new AppError(400, 'Filtro month inválido: use o formato AAAA-MM, ex.: 2026-12.');
-    }
+    validateMonth(month);
     const wantedCategory = category?.trim().toLowerCase();
-    return this.repo.findAll().filter((t) =>
+    return this.repo.list().filter((t) =>
       (type === undefined || t.type === (type as TransactionType)) &&
       (!wantedCategory || t.category.toLowerCase() === wantedCategory) &&
       (month === undefined || t.date.startsWith(month)),
@@ -114,16 +118,53 @@ export class TransactionService {
     if (!this.repo.delete(id)) throw new AppError(404, 'Transação não encontrada.');
   }
 
-  summary() {
-    const txs = this.repo.findAll();
-    const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-    const expense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  summary(filters: { month?: string } = {}) {
+    const { month } = filters;
+    validateMonth(month);
+    const txs = this.repo.list().filter((t) => month === undefined || t.date.startsWith(month));
     const round = (v: number) => Math.round(v * 100) / 100;
+
+    let income = 0;
+    let expense = 0;
+    // Agrupa por categoria sem diferenciar maiúsculas/minúsculas, como o
+    // filtro `category` da listagem. Percorre da mais antiga para a mais
+    // recente (list() vem em ordem decrescente) para o nome exibido ser o
+    // da ocorrência mais antiga, de forma determinística.
+    const byCategoryMap = new Map<string, { category: string; income: number; expense: number; totalTransactions: number }>();
+    for (const t of [...txs].reverse()) {
+      const key = t.category.trim().toLowerCase();
+      let group = byCategoryMap.get(key);
+      if (!group) {
+        group = { category: t.category.trim(), income: 0, expense: 0, totalTransactions: 0 };
+        byCategoryMap.set(key, group);
+      }
+      if (t.type === 'income') {
+        income += t.amount;
+        group.income += t.amount;
+      } else {
+        expense += t.amount;
+        group.expense += t.amount;
+      }
+      group.totalTransactions += 1;
+    }
+
+    const byCategory = [...byCategoryMap.values()]
+      .sort((a, b) => a.category.localeCompare(b.category, 'pt-BR'))
+      .map((g) => ({
+        category: g.category,
+        income: round(g.income),
+        expense: round(g.expense),
+        balance: round(g.income - g.expense),
+        totalTransactions: g.totalTransactions,
+      }));
+
     return {
+      month: month ?? null,
       income: round(income),
       expense: round(expense),
       balance: round(income - expense),
       totalTransactions: txs.length,
+      byCategory,
     };
   }
 }
