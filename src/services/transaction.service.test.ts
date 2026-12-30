@@ -113,3 +113,34 @@ test('resumo rejeita mês inválido com erro 400',()=>{
     });
   }
 });
+test('evolução mensal agrupa por mês em ordem cronológica com saldo acumulado',()=>{
+  const s=new TransactionService();
+  s.create({title:'Salário jan',amount:4000,type:'income',category:'Trabalho',date:'2027-01-05'});
+  s.create({title:'Mercado',amount:350.25,type:'expense',category:'Alimentação',date:'2026-12-10'});
+  s.create({title:'Salário dez',amount:4000,type:'income',category:'Trabalho',date:'2026-12-05'});
+  s.create({title:'Aluguel',amount:1200,type:'expense',category:'Moradia',date:'2027-01-10'});
+  assert.deepEqual(s.monthlyEvolution(),[
+    {month:'2026-12',income:4000,expense:350.25,balance:3649.75,accumulatedBalance:3649.75,totalTransactions:2},
+    {month:'2027-01',income:4000,expense:1200,balance:2800,accumulatedBalance:6449.75,totalTransactions:2},
+  ]);
+});
+test('evolução mensal filtra por ano e ano sem transações retorna lista vazia',()=>{
+  const s=new TransactionService();
+  s.create({title:'Salário',amount:4000,type:'income',category:'Trabalho',date:'2026-12-05'});
+  s.create({title:'Salário',amount:4200,type:'income',category:'Trabalho',date:'2027-01-05'});
+  assert.deepEqual(s.monthlyEvolution({year:'2027'}),[
+    {month:'2027-01',income:4200,expense:0,balance:4200,accumulatedBalance:4200,totalTransactions:1},
+  ]);
+  assert.deepEqual(s.monthlyEvolution({year:'2025'}),[]);
+  assert.deepEqual(new TransactionService().monthlyEvolution(),[]);
+});
+test('evolução mensal rejeita ano inválido com erro 400',()=>{
+  const s=new TransactionService();
+  for(const year of ['26','2026-12','ano','20261']){
+    assert.throws(()=>s.monthlyEvolution({year}),(err:unknown)=>{
+      assert.equal((err as {status:number}).status,400);
+      assert.match((err as Error).message,/Filtro year inválido/);
+      return true;
+    });
+  }
+});
