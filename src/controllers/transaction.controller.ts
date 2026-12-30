@@ -11,3 +11,5 @@ export const createTransaction=(req:Request,res:Response)=>res.status(201).json(
 export const updateTransaction=(req:Request,res:Response)=>res.json(service.update(req.params.id,req.body));
 export const deleteTransaction=(req:Request,res:Response)=>{service.delete(req.params.id);res.status(204).send();};
 export const getSummary=(req:Request,res:Response)=>res.json(service.summary({month:asString(req.query.month)}));
+
+export const getMonthlyEvolution=(req:Request,res:Response)=>res.json(service.monthlyEvolution({year:asString(req.query.year)}));
