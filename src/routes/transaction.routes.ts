@@ -1,12 +1,20 @@
 import { Router } from "express";
-import { TransactionController } from "../controllers/transaction.controller";
+import {
+  createTransaction,
+  deleteTransaction,
+  getMonthlyEvolution,
+  getSummary,
+  getTransaction,
+  listTransactions,
+  updateTransaction,
+} from "../controllers/transaction.controller";
 
-const router = Router(); const controller = new TransactionController();
+const router = Router();
 
-router.get("/summary", controller.summary);
-router.get("/monthly-evolution", controller.getMonthlyEvolution);
-router.get("/", controller.list); router.get("/:id", controller.getById);
-router.post("/", controller.create); router.put("/:id", controller.update);
-router.delete("/:id", controller.delete);
+router.get("/summary", getSummary);
+router.get("/monthly-evolution", getMonthlyEvolution);
+router.get("/", listTransactions); router.get("/:id", getTransaction);
+router.post("/", createTransaction); router.put("/:id", updateTransaction);
+router.delete("/:id", deleteTransaction);
 
 export default router;
