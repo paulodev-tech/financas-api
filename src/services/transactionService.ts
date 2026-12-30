@@ -81,6 +81,12 @@ function validateMonth(month: string | undefined): void {
   }
 }
 
+function validateYear(year: string | undefined): void {
+  if (year !== undefined && !/^\d{4}$/.test(year)) {
+    throw new AppError(400, 'Filtro year inválido: use o formato AAAA, ex.: 2026.');
+  }
+}
+
 export class TransactionService {
   constructor(private repo = new TransactionRepository()) {}
 
@@ -166,5 +172,38 @@ export class TransactionService {
       totalTransactions: txs.length,
       byCategory,
     };
+  }
+
+  monthlyEvolution(filters: { year?: string } = {}) {
+    const { year } = filters;
+    validateYear(year);
+    const round = (v: number) => Math.round(v * 100) / 100;
+    const byMonthMap = new Map<string, { month: string; income: number; expense: number; totalTransactions: number }>();
+    for (const t of this.repo.list()) {
+      if (year !== undefined && !t.date.startsWith(`${year}-`)) continue;
+      const month = t.date.slice(0, 7);
+      let group = byMonthMap.get(month);
+      if (!group) {
+        group = { month, income: 0, expense: 0, totalTransactions: 0 };
+        byMonthMap.set(month, group);
+      }
+      if (t.type === 'income') group.income += t.amount;
+      else group.expense += t.amount;
+      group.totalTransactions += 1;
+    }
+    let accumulated = 0;
+    return [...byMonthMap.values()]
+      .sort((a, b) => a.month.localeCompare(b.month))
+      .map((g) => {
+        accumulated += g.income - g.expense;
+        return {
+          month: g.month,
+          income: round(g.income),
+          expense: round(g.expense),
+          balance: round(g.income - g.expense),
+          accumulatedBalance: round(accumulated),
+          totalTransactions: g.totalTransactions,
+        };
+      });
   }
 }
