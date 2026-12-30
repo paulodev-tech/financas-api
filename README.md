@@ -21,6 +21,7 @@ A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm st
 | GET | `/health` | Status da API |
 | GET | `/transactions` | Lista as transações (filtros opcionais: `?type=income\|expense`, `?category=Nome`, `?month=AAAA-MM`) |
 | GET | `/transactions/summary` | Resumo financeiro: receitas, despesas, saldo e totais por categoria (filtro opcional: `?month=AAAA-MM`) |
+| GET | `/transactions/monthly-evolution` | Evolução mês a mês com saldo acumulado (filtro opcional: `?year=AAAA`) |
 | GET | `/transactions/:id` | Detalha uma transação |
 | POST | `/transactions` | Cria uma transação |
 | PUT | `/transactions/:id` | Atualiza uma transação |
@@ -54,11 +55,24 @@ curl "http://localhost:3333/transactions/summary?month=2026-12"
 ```
 Um `month` fora do formato `AAAA-MM` (ex.: `2026-13`) retorna `400`.
 
+### Evolução mensal
+`GET /transactions/monthly-evolution` retorna os totais de cada mês em ordem cronológica, com o saldo acumulado até aquele mês — útil para gráfico de evolução do saldo. Só entram meses que têm transação (mês sem movimento não aparece zerado). Com `?year=AAAA`, considera apenas as transações daquele ano e o acumulado começa do primeiro mês retornado; um `year` fora do formato `AAAA` retorna `400`.
+
+```bash
+curl "http://localhost:3333/transactions/monthly-evolution?year=2026"
+```
+```json
+[
+  { "month": "2026-11", "income": 4000, "expense": 120, "balance": 3880, "accumulatedBalance": 3880, "totalTransactions": 2 },
+  { "month": "2026-12", "income": 4500, "expense": 470.5, "balance": 4029.5, "accumulatedBalance": 7909.5, "totalTransactions": 4 }
+]
+```
+
 ## Validações e erros
 - `title` e `category` são obrigatórios (texto, sem espaços sobrando nas pontas)
 - `amount` deve ser um número maior que zero; valores são arredondados para centavos
 - `type` aceita apenas `income` ou `expense`; `date` é opcional e deve ser uma data válida
-- Filtros inválidos (`type` fora de `income`/`expense` ou `month` fora de `AAAA-MM`) retornam `400`
+- Filtros inválidos (`type` fora de `income`/`expense`, `month` fora de `AAAA-MM` ou `year` fora de `AAAA`) retornam `400`
 - Erros respondem em JSON no formato `{ "error": "mensagem" }`: `400` para dados inválidos ou JSON malformado, `404` para transação ou rota não encontrada
 
 ## Estrutura
