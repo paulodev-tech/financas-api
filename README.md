@@ -19,7 +19,7 @@ A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm st
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/health` | Status da API |
-| GET | `/transactions` | Lista as transações (filtros opcionais: `?type=income\|expense`, `?category=Nome`, `?month=AAAA-MM`) |
+| GET | `/transactions` | Lista as transações, da mais recente para a mais antiga (filtros opcionais: `?type=income\|expense`, `?category=Nome`, `?month=AAAA-MM`; paginação opcional: `?limit=1..100`, `?offset=0..`) |
 | GET | `/transactions/summary` | Resumo financeiro: receitas, despesas, saldo e totais por categoria (filtro opcional: `?month=AAAA-MM`) |
 | GET | `/transactions/monthly-evolution` | Evolução mês a mês com saldo acumulado (filtro opcional: `?year=AAAA`) |
 | GET | `/transactions/:id` | Detalha uma transação |
@@ -32,6 +32,13 @@ A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm st
 curl -X POST http://localhost:3333/transactions \
   -H "Content-Type: application/json" \
   -d '{"title":"Mercado","amount":350,"type":"expense","category":"Alimentação"}'
+```
+
+### Paginação da listagem
+`GET /transactions` aceita `?limit=` (inteiro de 1 a 100) e `?offset=` (inteiro a partir de 0), combináveis com os filtros. Sem `limit`, retorna todas as transações a partir do `offset`. O corpo continua sendo o array de transações; os metadados vão nos headers de resposta: `X-Total-Count` (total após os filtros, antes do corte da página), `X-Offset` e `X-Limit` (este só quando `limit` é informado). Um `offset` além do fim retorna lista vazia; `limit`/`offset` fora da faixa ou não inteiros retornam `400`.
+
+```bash
+curl -i "http://localhost:3333/transactions?type=expense&limit=10&offset=20"
 ```
 
 ### Resumo financeiro
@@ -72,7 +79,7 @@ curl "http://localhost:3333/transactions/monthly-evolution?year=2026"
 - `title` e `category` são obrigatórios (texto, sem espaços sobrando nas pontas)
 - `amount` deve ser um número maior que zero; valores são arredondados para centavos
 - `type` aceita apenas `income` ou `expense`; `date` é opcional e deve ser uma data válida
-- Filtros inválidos (`type` fora de `income`/`expense`, `month` fora de `AAAA-MM` ou `year` fora de `AAAA`) retornam `400`
+- Filtros inválidos (`type` fora de `income`/`expense`, `month` fora de `AAAA-MM` ou `year` fora de `AAAA`) retornam `400`; idem paginação inválida (`limit` fora de 1–100, `offset` negativo ou valores não inteiros)
 - Erros respondem em JSON no formato `{ "error": "mensagem" }`: `400` para dados inválidos ou JSON malformado, `404` para transação ou rota não encontrada
 
 ## Estrutura
