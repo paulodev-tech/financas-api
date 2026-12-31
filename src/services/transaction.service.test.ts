@@ -115,6 +115,7 @@ test('resumo rejeita mês inválido com erro 400',()=>{
 });
 test('evolução mensal agrupa por mês em ordem cronológica com saldo acumulado',()=>{
   const s=new TransactionService();
+  // Fora de ordem de propósito: a resposta deve vir do mês mais antigo ao mais recente.
   s.create({title:'Salário jan',amount:4000,type:'income',category:'Trabalho',date:'2027-01-05'});
   s.create({title:'Mercado',amount:350.25,type:'expense',category:'Alimentação',date:'2026-12-10'});
   s.create({title:'Salário dez',amount:4000,type:'income',category:'Trabalho',date:'2026-12-05'});
@@ -128,6 +129,7 @@ test('evolução mensal filtra por ano e ano sem transações retorna lista vazi
   const s=new TransactionService();
   s.create({title:'Salário',amount:4000,type:'income',category:'Trabalho',date:'2026-12-05'});
   s.create({title:'Salário',amount:4200,type:'income',category:'Trabalho',date:'2027-01-05'});
+  // Com filtro de ano, o acumulado começa do primeiro mês retornado.
   assert.deepEqual(s.monthlyEvolution({year:'2027'}),[
     {month:'2027-01',income:4200,expense:0,balance:4200,accumulatedBalance:4200,totalTransactions:1},
   ]);
@@ -143,4 +145,43 @@ test('evolução mensal rejeita ano inválido com erro 400',()=>{
       return true;
     });
   }
+});
+test('paginação corta a listagem com limit/offset e informa o total filtrado',()=>{
+  const s=new TransactionService();
+  for(let day=1;day<=5;day++){
+    s.create({title:`Despesa ${day}`,amount:day*10,type:'expense',category:'Teste',date:`2026-12-0${day}`});
+  }
+  s.create({title:'Salário',amount:4000,type:'income',category:'Trabalho',date:'2026-12-06'});
+  // Ordem decrescente por data: a primeira página traz as mais recentes.
+  const page=s.listPaginated({type:'expense',limit:2,offset:1});
+  assert.deepEqual(page.transactions.map((t)=>t.title),['Despesa 4','Despesa 3']);
+  assert.equal(page.total,5);
+  assert.equal(page.limit,2);
+  assert.equal(page.offset,1);
+  // Valores como texto, do jeito que chegam da query string.
+  assert.deepEqual(s.list({limit:'2'}).map((t)=>t.title),['Salário','Despesa 5']);
+  // Sem limit, devolve tudo a partir do offset; offset além do fim é página vazia, não erro.
+  assert.equal(s.list({offset:4}).length,2);
+  assert.deepEqual(s.listPaginated({offset:99}),{transactions:[],total:6,limit:null,offset:99});
+  assert.equal(s.list().length,6);
+});
+test('paginação rejeita limit/offset inválidos com erro 400',()=>{
+  const s=new TransactionService();
+  s.create({title:'Mercado',amount:100,type:'expense',category:'Alimentação'});
+  for(const limit of ['0','-1','abc','1.5','101','',0,-3,2.5,101]){
+    assert.throws(()=>s.list({limit}),(err:unknown)=>{
+      assert.equal((err as {status:number}).status,400);
+      assert.match((err as Error).message,/Parâmetro limit inválido/);
+      return true;
+    },`limit=${JSON.stringify(limit)} deveria ser rejeitado`);
+  }
+  for(const offset of ['-1','abc','0.5','',-1,1.5]){
+    assert.throws(()=>s.list({offset}),(err:unknown)=>{
+      assert.equal((err as {status:number}).status,400);
+      assert.match((err as Error).message,/Parâmetro offset inválido/);
+      return true;
+    },`offset=${JSON.stringify(offset)} deveria ser rejeitado`);
+  }
+  // Nos limites da faixa é aceito.
+  assert.equal(s.list({limit:100,offset:0}).length,1);
 });

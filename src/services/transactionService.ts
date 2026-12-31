@@ -87,21 +87,65 @@ function validateYear(year: string | undefined): void {
   }
 }
 
+const MAX_LIMIT = 100;
+
+/**
+ * Converte um parâmetro de paginação vindo da query string (texto) ou de
+ * chamada interna (número) para inteiro, rejeitando com 400 qualquer valor
+ * que não seja um inteiro dentro da faixa permitida — sem isso, `limit=abc`
+ * ou `limit=-5` virariam `NaN`/fatia vazia silenciosamente.
+ */
+function parsePaginationValue(
+  value: string | number | undefined,
+  name: 'limit' | 'offset',
+  min: number,
+  max?: number,
+): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = typeof value === 'string'
+    ? (/^\d+$/.test(value.trim()) ? Number(value.trim()) : Number.NaN)
+    : value;
+  if (!Number.isInteger(parsed) || parsed < min || (max !== undefined && parsed > max)) {
+    const range = max === undefined ? `inteiro maior ou igual a ${min}` : `inteiro entre ${min} e ${max}`;
+    throw new AppError(400, `Parâmetro ${name} inválido: use um ${range}.`);
+  }
+  return parsed;
+}
+
 export class TransactionService {
   constructor(private repo = new TransactionRepository()) {}
 
-  list(filters: { type?: string; category?: string; month?: string } = {}) {
+  list(filters: { type?: string; category?: string; month?: string; limit?: string | number; offset?: string | number } = {}) {
+    return this.listPaginated(filters).transactions;
+  }
+
+  /**
+   * Listagem com paginação opcional (`limit`/`offset`), mantendo a ordem
+   * decrescente por data e os filtros de tipo/categoria/mês. Sem `limit`,
+   * devolve tudo a partir de `offset` (comportamento anterior à paginação).
+   * `total` é a quantidade após os filtros, antes do corte da página, para
+   * o cliente saber quantas páginas existem.
+   */
+  listPaginated(filters: { type?: string; category?: string; month?: string; limit?: string | number; offset?: string | number } = {}) {
     const { type, category, month } = filters;
     if (type !== undefined && type !== 'income' && type !== 'expense') {
       throw new AppError(400, 'Filtro type inválido: use income ou expense.');
     }
     validateMonth(month);
+    const limit = parsePaginationValue(filters.limit, 'limit', 1, MAX_LIMIT);
+    const offset = parsePaginationValue(filters.offset, 'offset', 0) ?? 0;
     const wantedCategory = category?.trim().toLowerCase();
-    return this.repo.list().filter((t) =>
+    const filtered = this.repo.list().filter((t) =>
       (type === undefined || t.type === (type as TransactionType)) &&
       (!wantedCategory || t.category.toLowerCase() === wantedCategory) &&
       (month === undefined || t.date.startsWith(month)),
     );
+    return {
+      transactions: filtered.slice(offset, limit === undefined ? undefined : offset + limit),
+      total: filtered.length,
+      limit: limit ?? null,
+      offset,
+    };
   }
 
   get(id: string) {
@@ -174,10 +218,18 @@ export class TransactionService {
     };
   }
 
+  /**
+   * Evolução mês a mês: totais de cada mês em ordem cronológica, com o
+   * saldo acumulado até aquele mês. Só entram meses que têm transação
+   * (mês sem movimento não aparece zerado). Com `year`, considera apenas
+   * as transações daquele ano e o acumulado começa do primeiro mês
+   * retornado.
+   */
   monthlyEvolution(filters: { year?: string } = {}) {
     const { year } = filters;
     validateYear(year);
     const round = (v: number) => Math.round(v * 100) / 100;
+
     const byMonthMap = new Map<string, { month: string; income: number; expense: number; totalTransactions: number }>();
     for (const t of this.repo.list()) {
       if (year !== undefined && !t.date.startsWith(`${year}-`)) continue;
@@ -191,6 +243,7 @@ export class TransactionService {
       else group.expense += t.amount;
       group.totalTransactions += 1;
     }
+
     let accumulated = 0;
     return [...byMonthMap.values()]
       .sort((a, b) => a.month.localeCompare(b.month))
