@@ -185,3 +185,28 @@ test('paginação rejeita limit/offset inválidos com erro 400',()=>{
   // Nos limites da faixa é aceito.
   assert.equal(s.list({limit:100,offset:0}).length,1);
 });
+test('exportação CSV respeita filtros e escapa vírgulas, aspas e fórmulas',()=>{
+  const s=new TransactionService();
+  s.create({title:'Salário',amount:4500,type:'income',category:'Trabalho',date:'2026-12-05'});
+  s.create({title:'Mercado, feira e "extras"',amount:350.5,type:'expense',category:'Alimentação',date:'2026-12-10'});
+  s.create({title:'=SOMA(A1:A2)',amount:10,type:'expense',category:'Teste',date:'2026-11-01'});
+  const csv=s.exportCsv({type:'expense',month:'2026-12'});
+  const lines=csv.replace(/^\uFEFF/,'').trimEnd().split('\r\n');
+  assert.ok(csv.startsWith('\uFEFF')); // BOM p/ Excel abrir acentos em UTF-8
+  assert.equal(lines[0],'id,title,amount,type,category,date');
+  assert.equal(lines.length,2); // só a despesa de dezembro passa nos filtros
+  assert.match(lines[1],/,"Mercado, feira e ""extras""",350\.50,expense,Alimentação,2026-12-10/);
+  // Título que parece fórmula ganha apóstrofo para a planilha não executá-lo.
+  assert.match(s.exportCsv(),/,'=SOMA\(A1:A2\),10\.00,expense,Teste,/);
+  // Sem transações, exporta só o cabeçalho.
+  assert.equal(new TransactionService().exportCsv(),'\uFEFFid,title,amount,type,category,date\r\n');
+});
+test('exportação CSV rejeita filtros inválidos com erro 400',()=>{
+  const s=new TransactionService();
+  for(const filters of [{type:'outro'},{month:'2026-13'}]){
+    assert.throws(()=>s.exportCsv(filters),(err:unknown)=>{
+      assert.equal((err as {status:number}).status,400);
+      return true;
+    });
+  }
+});

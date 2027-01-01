@@ -148,6 +148,26 @@ export class TransactionService {
     };
   }
 
+  /**
+   * Exporta as transações em CSV (sem paginação: vai tudo que passar nos
+   * filtros de tipo/categoria/mês, na mesma ordem da listagem). Campos com
+   * vírgula, aspas ou quebra de linha vão entre aspas, com aspas internas
+   * duplicadas (RFC 4180); título/categoria começando com `=`, `+`, `-` ou
+   * `@` ganha um apóstrofo na frente para a planilha não executá-lo como
+   * fórmula. O BOM inicial faz o Excel abrir os acentos em UTF-8.
+   */
+  exportCsv(filters: { type?: string; category?: string; month?: string } = {}): string {
+    const escape = (value: string): string => {
+      const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+      return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+    };
+    const lines = ['id,title,amount,type,category,date'];
+    for (const t of this.list(filters)) {
+      lines.push([t.id, escape(t.title), t.amount.toFixed(2), t.type, escape(t.category), t.date].join(','));
+    }
+    return `\uFEFF${lines.join('\r\n')}\r\n`;
+  }
+
   get(id: string) {
     const tx = this.repo.findById(id);
     if (!tx) throw new AppError(404, 'Transação não encontrada.');
