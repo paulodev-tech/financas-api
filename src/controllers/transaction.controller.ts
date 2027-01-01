@@ -12,6 +12,13 @@ export const listTransactions=(req:Request,res:Response)=>{
   if(page.limit!==null) res.set('X-Limit',String(page.limit));
   res.json(page.transactions);
 };
+export const exportTransactions=(req:Request,res:Response)=>{
+  const {type,category,month}=req.query;
+  const csv=service.exportCsv({type:asString(type),category:asString(category),month:asString(month)});
+  res.set('Content-Type','text/csv; charset=utf-8');
+  res.set('Content-Disposition','attachment; filename="transacoes.csv"');
+  res.send(csv);
+};
 export const getTransaction=(req:Request,res:Response)=>res.json(service.get(req.params.id));
 export const createTransaction=(req:Request,res:Response)=>res.status(201).json(service.create(req.body));
 export const updateTransaction=(req:Request,res:Response)=>res.json(service.update(req.params.id,req.body));
