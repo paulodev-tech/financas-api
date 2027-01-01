@@ -13,7 +13,7 @@ API REST de controle financeiro pessoal construída com **Node.js, TypeScript e 
 npm install
 npm run dev
 ```
-A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm start`. Testes: `npm test`.
+A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm start`. Testes: `npm test` (20 testes).
 
 ## Endpoints
 | Método | Rota | Descrição |
@@ -22,6 +22,7 @@ A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm st
 | GET | `/transactions` | Lista as transações, da mais recente para a mais antiga (filtros opcionais: `?type=income\|expense`, `?category=Nome`, `?month=AAAA-MM`; paginação opcional: `?limit=1..100`, `?offset=0..`) |
 | GET | `/transactions/summary` | Resumo financeiro: receitas, despesas, saldo e totais por categoria (filtro opcional: `?month=AAAA-MM`) |
 | GET | `/transactions/monthly-evolution` | Evolução mês a mês com saldo acumulado (filtro opcional: `?year=AAAA`) |
+| GET | `/transactions/export` | Exporta as transações em CSV para download (mesmos filtros da listagem: `?type=`, `?category=`, `?month=`; sem paginação) |
 | GET | `/transactions/:id` | Detalha uma transação |
 | POST | `/transactions` | Cria uma transação |
 | PUT | `/transactions/:id` | Atualiza uma transação |
@@ -39,6 +40,13 @@ curl -X POST http://localhost:3333/transactions \
 
 ```bash
 curl -i "http://localhost:3333/transactions?type=expense&limit=10&offset=20"
+```
+
+### Exportação CSV
+`GET /transactions/export` baixa um arquivo `transacoes.csv` com todas as transações que passam nos filtros (`type`, `category`, `month` — os mesmos da listagem, sem paginação), na ordem da mais recente para a mais antiga. Colunas: `id,title,amount,type,category,date`, com `amount` em duas casas decimais. Campos com vírgula, aspas ou quebra de linha vão entre aspas (aspas internas duplicadas); título ou categoria começando com `=`, `+`, `-` ou `@` ganha um apóstrofo na frente para a planilha não executá-lo como fórmula. O arquivo começa com BOM UTF-8 para o Excel abrir os acentos corretamente. Filtro inválido retorna `400`, como na listagem.
+
+```bash
+curl -OJ "http://localhost:3333/transactions/export?type=expense&month=2026-12"
 ```
 
 ### Resumo financeiro
