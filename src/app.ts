@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import budgetRoutes from './routes/budget.routes';
 import transactionRoutes from './routes/transaction.routes';
 import { AppError } from './services/transactionService';
 
@@ -8,6 +9,7 @@ app.use(cors());
 app.use(express.json());
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/transactions', transactionRoutes);
+app.use('/budgets', budgetRoutes);
 
 // Rota desconhecida responde 404 em JSON, no mesmo formato dos demais erros.
 app.use((_req: Request, res: Response) => {
