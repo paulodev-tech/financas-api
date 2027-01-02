@@ -13,7 +13,7 @@ API REST de controle financeiro pessoal construída com **Node.js, TypeScript e 
 npm install
 npm run dev
 ```
-A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm start`. Testes: `npm test` (20 testes).
+A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm start`. Testes: `npm test` (23 testes).
 
 ## Endpoints
 | Método | Rota | Descrição |
@@ -27,6 +27,9 @@ A API sobe em `http://localhost:3333`. Para produção: `npm run build && npm st
 | POST | `/transactions` | Cria uma transação |
 | PUT | `/transactions/:id` | Atualiza uma transação |
 | DELETE | `/transactions/:id` | Remove uma transação |
+| GET | `/budgets` | Situação dos orçamentos mensais por categoria (filtro opcional: `?month=AAAA-MM`; padrão: mês atual) |
+| POST | `/budgets` | Define ou atualiza o limite mensal de uma categoria (`201` se novo, `200` se só atualizou) |
+| DELETE | `/budgets/:category` | Remove o orçamento da categoria |
 
 ## Exemplo
 ```bash
@@ -83,11 +86,31 @@ curl "http://localhost:3333/transactions/monthly-evolution?year=2026"
 ]
 ```
 
+### Orçamentos mensais por categoria
+Defina um teto mensal de gasto por categoria e acompanhe quanto já foi usado. A categoria não diferencia maiúsculas/minúsculas (`Alimentação` e `alimentação` são o mesmo orçamento), e só despesas do mês contam — receita na categoria não abate o gasto. `remaining` fica negativo quando o limite estoura, e `exceeded` sinaliza o estouro.
+
+```bash
+curl -X POST http://localhost:3333/budgets \
+  -H "Content-Type: application/json" \
+  -d '{"category":"Alimentação","monthlyLimit":500}'
+curl "http://localhost:3333/budgets?month=2026-12"
+```
+```json
+{
+  "month": "2026-12",
+  "budgets": [
+    { "category": "Alimentação", "monthlyLimit": 500, "spent": 550.5, "remaining": -50.5, "usagePercent": 110.1, "exceeded": true }
+  ]
+}
+```
+Repetir o `POST` para a mesma categoria atualiza o limite (sem duplicar). `monthlyLimit` deve ser maior que zero (arredondado para centavos); `month` fora de `AAAA-MM` retorna `400` e remover orçamento inexistente retorna `404`.
+
 ## Validações e erros
 - `title` e `category` são obrigatórios (texto, sem espaços sobrando nas pontas)
 - `amount` deve ser um número maior que zero; valores são arredondados para centavos
 - `type` aceita apenas `income` ou `expense`; `date` é opcional e deve ser uma data válida
 - Filtros inválidos (`type` fora de `income`/`expense`, `month` fora de `AAAA-MM` ou `year` fora de `AAAA`) retornam `400`; idem paginação inválida (`limit` fora de 1–100, `offset` negativo ou valores não inteiros)
+- Orçamento: `category` obrigatória e `monthlyLimit` maior que zero; um orçamento por categoria, sem diferenciar maiúsculas/minúsculas
 - Erros respondem em JSON no formato `{ "error": "mensagem" }`: `400` para dados inválidos ou JSON malformado, `404` para transação ou rota não encontrada
 
 ## Estrutura
