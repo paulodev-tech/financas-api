@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { TransactionService } from '../services/transactionService';
-const service=new TransactionService();
+// Instância única: os orçamentos precisam enxergar as mesmas transações em memória.
+export const service=new TransactionService();
 const asString=(v:unknown)=>typeof v==='string'?v:undefined;
 export const listTransactions=(req:Request,res:Response)=>{
   const {type,category,month,limit,offset}=req.query;
