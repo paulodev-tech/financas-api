@@ -1,5 +1,6 @@
-import { TransactionRepository } from '../repositories/transactionRepository';
-import type { CreateTransactionInput, TransactionType } from '../types/transaction';
+import { BudgetRepository } from '../repositories/budget.repository';
+import { TransactionRepository } from '../repositories/transaction.repository';
+import type { Budget, CreateTransactionInput, TransactionType } from '../types/transaction';
 
 export class AppError extends Error {
   constructor(public status: number, message: string) {
@@ -113,7 +114,7 @@ function parsePaginationValue(
 }
 
 export class TransactionService {
-  constructor(private repo = new TransactionRepository()) {}
+  constructor(private repo = new TransactionRepository(), private budgets = new BudgetRepository()) {}
 
   list(filters: { type?: string; category?: string; month?: string; limit?: string | number; offset?: string | number } = {}) {
     return this.listPaginated(filters).transactions;
@@ -278,5 +279,63 @@ export class TransactionService {
           totalTransactions: g.totalTransactions,
         };
       });
+  }
+
+  /**
+   * Define (ou atualiza) o orçamento mensal de uma categoria. O limite é
+   * arredondado para centavos, como os valores das transações, e precisa
+   * continuar maior que zero depois do arredondamento.
+   */
+  setBudget(input: unknown): { budget: Budget; created: boolean } {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new AppError(400, 'Envie um objeto JSON com category e monthlyLimit.');
+    }
+    const data = input as Record<string, unknown>;
+    if (typeof data.category !== 'string' || !data.category.trim()) {
+      throw new AppError(400, 'A categoria é obrigatória.');
+    }
+    if (data.category.trim().length > MAX_CATEGORY_LENGTH) {
+      throw new AppError(400, `A categoria deve ter no máximo ${MAX_CATEGORY_LENGTH} caracteres.`);
+    }
+    if (typeof data.monthlyLimit !== 'number' || !Number.isFinite(data.monthlyLimit) || data.monthlyLimit <= 0) {
+      throw new AppError(400, 'O limite mensal deve ser maior que zero.');
+    }
+    const monthlyLimit = Math.round(data.monthlyLimit * 100) / 100;
+    if (monthlyLimit <= 0) throw new AppError(400, 'O limite mensal deve ser maior que zero.');
+    return this.budgets.upsert({ category: data.category.trim(), monthlyLimit });
+  }
+
+  /**
+   * Situação dos orçamentos em um mês (padrão: mês atual): quanto já foi
+   * gasto em despesas da categoria naquele mês, quanto resta do limite
+   * (negativo quando estoura), o percentual usado e se o limite foi
+   * ultrapassado. Receitas da categoria não abatem o gasto.
+   */
+  listBudgets(filters: { month?: string } = {}) {
+    validateMonth(filters.month);
+    const month = filters.month ?? new Date().toISOString().slice(0, 7);
+    const round = (v: number) => Math.round(v * 100) / 100;
+    const expenses = this.repo.list().filter((t) => t.type === 'expense' && t.date.startsWith(month));
+    return {
+      month,
+      budgets: this.budgets.list().map((budget) => {
+        const key = budget.category.trim().toLowerCase();
+        const spent = round(expenses
+          .filter((t) => t.category.trim().toLowerCase() === key)
+          .reduce((sum, t) => sum + t.amount, 0));
+        return {
+          category: budget.category,
+          monthlyLimit: budget.monthlyLimit,
+          spent,
+          remaining: round(budget.monthlyLimit - spent),
+          usagePercent: round((spent / budget.monthlyLimit) * 100),
+          exceeded: spent > budget.monthlyLimit,
+        };
+      }),
+    };
+  }
+
+  deleteBudget(category: string) {
+    if (!this.budgets.delete(category)) throw new AppError(404, 'Orçamento não encontrado.');
   }
 }

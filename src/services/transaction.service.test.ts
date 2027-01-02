@@ -210,3 +210,45 @@ test('exportação CSV rejeita filtros inválidos com erro 400',()=>{
     });
   }
 });
+test('orçamento mensal acompanha gasto, restante, percentual e estouro no mês',()=>{
+  const s=new TransactionService();
+  assert.equal(s.setBudget({category:'Alimentação',monthlyLimit:500}).created,true);
+  s.create({title:'Mercado',amount:350.5,type:'expense',category:'alimentação',date:'2026-12-10'});
+  s.create({title:'Feira',amount:200,type:'expense',category:'Alimentação',date:'2026-12-11'});
+  // Fora do mês e receita da categoria não contam como gasto do orçamento.
+  s.create({title:'Mercado nov',amount:999,type:'expense',category:'Alimentação',date:'2026-11-10'});
+  s.create({title:'Reembolso',amount:100,type:'income',category:'Alimentação',date:'2026-12-12'});
+  assert.deepEqual(s.listBudgets({month:'2026-12'}),{
+    month:'2026-12',
+    budgets:[{category:'Alimentação',monthlyLimit:500,spent:550.5,remaining:-50.5,usagePercent:110.1,exceeded:true}],
+  });
+  // Mês sem gasto: orçamento aparece zerado, sem estouro.
+  assert.deepEqual(s.listBudgets({month:'2027-02'}).budgets,
+    [{category:'Alimentação',monthlyLimit:500,spent:0,remaining:500,usagePercent:0,exceeded:false}]);
+});
+test('orçamento da mesma categoria atualiza o limite sem duplicar e valida a entrada',()=>{
+  const s=new TransactionService();
+  s.setBudget({category:'Moradia',monthlyLimit:1500});
+  const updated=s.setBudget({category:' moradia ',monthlyLimit:1600.555});
+  assert.equal(updated.created,false);
+  assert.deepEqual(updated.budget,{category:'moradia',monthlyLimit:1600.56});
+  assert.equal(s.listBudgets({month:'2026-12'}).budgets.length,1);
+  for(const input of [{category:'',monthlyLimit:100},{category:'X'},{category:'X',monthlyLimit:0},
+    {category:'X',monthlyLimit:-5},{category:'X',monthlyLimit:'100'},{category:'X',monthlyLimit:0.001},null,'x']){
+    assert.throws(()=>s.setBudget(input),(err:unknown)=>{
+      assert.equal((err as {status:number}).status,400);
+      return true;
+    },`input=${JSON.stringify(input)} deveria ser rejeitado`);
+  }
+});
+test('remover orçamento existente funciona e inexistente retorna 404',()=>{
+  const s=new TransactionService();
+  s.setBudget({category:'Lazer',monthlyLimit:300});
+  s.deleteBudget('lazer');
+  assert.deepEqual(s.listBudgets({month:'2026-12'}).budgets,[]);
+  assert.throws(()=>s.deleteBudget('Lazer'),(err:unknown)=>{
+    assert.equal((err as {status:number}).status,404);
+    return true;
+  });
+  assert.throws(()=>s.listBudgets({month:'2026-13'}),/Filtro month inválido/);
+});
